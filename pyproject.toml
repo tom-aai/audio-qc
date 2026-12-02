@@ -1,0 +1,24 @@
+# Dependencies for the audio-qc tool, managed by uv.
+#
+#   uv sync          # make the environment and install everything
+#   uv run main.py   # run the tool
+#
+# Everything is in one group so a single `uv sync` is enough. torch and torchaudio
+# are the large downloads; numpy, soundfile and transformers are small.
+[project]
+name = "audio-qc"
+version = "0.1.0"
+description = "Run audEERING AVD, WADA-SNR and PESQ quality stats on a folder of audio."
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.1.0",
+    "soundfile>=0.12.1",
+    "torch>=2.4.0",
+    "torchaudio>=2.4.0",
+    "transformers>=4.44.0",
+    "truststore>=0.9.0",
+]
+
+[tool.uv]
+# This is an app, not a library, so uv should not try to build or install it.
+package = false

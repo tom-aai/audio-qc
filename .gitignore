@@ -1,0 +1,18 @@
+# Downloaded model weights (re-downloaded on first run).
+models/
+
+# The environment uv builds.
+.venv/
+
+# Local audio and results live under data/. Keep the folders, ignore what goes
+# in them.
+data/audio_in/*
+data/output/*
+!data/audio_in/.gitkeep
+!data/output/.gitkeep
+
+# Python caches.
+__pycache__/
+*.pyc
+
+.DS_Store
