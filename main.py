@@ -2,8 +2,10 @@
 """Audio QC: run the audEERING AVD, WADA-SNR and PESQ quality stats on a folder.
 
 Point AUDIO_DIR below at a folder of audio files, run this file, and it writes one
-JSON with a block of statistics per file. See the README for the full pipeline and
-the output shape.
+JSON with a block of statistics per file. It also saves the speech-only audio for
+each file: the detected speech joined together, with the quiet between words
+removed. The WAVs go under SPEECH_OUTPUT_DIR, one per input. See the README for the
+full pipeline and the output shape.
 
     uv run main.py
 
@@ -43,6 +45,12 @@ AUDIO_DIR = "data/audio_in"
 
 # Where to write the results. Relative paths are relative to this file.
 OUTPUT_JSON = "data/output/audio_qc_results.json"
+
+# Where to save the speech-only audio: one WAV per input file, holding the detected
+# speech joined together with the quiet between words removed (the same signal the
+# audEERING model scores). Files mirror the input's name under this folder, so a
+# nested input keeps its own path. Set to None to skip saving audio.
+SPEECH_OUTPUT_DIR = "data/output/speech"
 
 # Search AUDIO_DIR's subfolders too, or only its top level.
 RECURSIVE = True
@@ -122,8 +130,13 @@ def _axis_stats(values: list[float]) -> dict[str, float | None]:
     }
 
 
-def analyze_file(path: Path) -> dict:
-    """Run every stat on one file and return its result block."""
+def analyze_file(path: Path, speech_out: Path | None = None) -> dict:
+    """Run every stat on one file and return its result block.
+
+    When `speech_out` is given and the file has speech, the speech-only signal (the
+    detected speech joined together, with the quiet between words removed) is written
+    there as a WAV, and its path goes in the result under `speech_wav`.
+    """
     audio = audio_utils.load_wav_16k_mono(path)
 
     # VAD once on the whole file, then trim the leading silence and take one minute
@@ -137,6 +150,17 @@ def analyze_file(path: Path) -> dict:
     # groups the runs, and `speech` joins them into one signal for the combined pass.
     utterances = audio_utils.utterances_from_segments(clip, clip_segments)
     speech = audio_utils.speech_only(clip, clip_segments)
+
+    # Save that speech-only signal when asked. An empty signal (no speech found)
+    # writes nothing, and `speech_wav` stays None.
+    speech_wav = None
+    if speech_out is not None and speech.size:
+        speech_out.parent.mkdir(parents=True, exist_ok=True)
+        audio_utils.save_wav_16k_mono(speech_out, speech)
+        try:
+            speech_wav = str(speech_out.relative_to(HERE))
+        except ValueError:
+            speech_wav = str(speech_out)
 
     per_utt = [avd.score(u) for u in utterances]
     per_utterance_stats = {
@@ -161,12 +185,14 @@ def analyze_file(path: Path) -> dict:
         },
         "wada_snr_db": wada.wada_snr_db(clip),
         "audio_quality_pesq": quality.quality_pesq(clip),
+        "speech_wav": speech_wav,
     }
 
 
 def main() -> None:
     audio_dir = _resolve(AUDIO_DIR)
     out_path = _resolve(OUTPUT_JSON)
+    speech_dir = _resolve(SPEECH_OUTPUT_DIR) if SPEECH_OUTPUT_DIR else None
 
     if not audio_dir.exists():
         audio_dir.mkdir(parents=True, exist_ok=True)
@@ -195,7 +221,9 @@ def main() -> None:
         print(f"  [{i}/{len(files)}] {name}", flush=True)
         t0 = time.perf_counter()
         try:
-            res = analyze_file(path)
+            # Mirror the input's name under the speech folder, as a .wav.
+            speech_out = (speech_dir / name).with_suffix(".wav") if speech_dir else None
+            res = analyze_file(path, speech_out=speech_out)
             results[name] = res
             avd_block = res["audeering"]
             print(f"        {avd_block['num_utterances']} utterance(s), "
@@ -211,6 +239,9 @@ def main() -> None:
     elapsed = time.perf_counter() - run_start
     print(f"\nDone. Scored {ok}/{len(files)} file(s) in {elapsed:.1f}s.")
     print(f"Wrote {out_path}.")
+    if speech_dir is not None:
+        saved = sum(1 for r in results.values() if r.get("speech_wav"))
+        print(f"Saved {saved} speech-only WAV(s) to {speech_dir}.")
 
 
 if __name__ == "__main__":

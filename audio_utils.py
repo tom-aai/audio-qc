@@ -139,6 +139,18 @@ def load_wav_16k_mono(path: str | Path) -> np.ndarray:
     return np.ascontiguousarray(audio, dtype=np.float32)
 
 
+def save_wav_16k_mono(path: str | Path, samples: np.ndarray) -> None:
+    """Write a 16 kHz mono clip to a 16-bit PCM WAV file.
+
+    `samples` is float32 in [-1, 1] at TARGET_SR. The parent folder must already
+    exist. PCM_16 keeps the file small and plays in any audio tool.
+    """
+    sf.write(
+        str(path), np.asarray(samples, dtype=np.float32), TARGET_SR,
+        subtype="PCM_16",
+    )
+
+
 # --- utterance chopping ------------------------------------------------------
 def pad_and_merge(
     segments: list[tuple[int, int]], buffer: int, n_samples: int

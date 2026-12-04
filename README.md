@@ -26,7 +26,9 @@ hubs on the first run and are read from disk after that.
 
 The first run downloads the models (about 0.7 GB) into `models/`. Later runs find
 them on disk and skip the download. The results land in
-`data/output/audio_qc_results.json`.
+`data/output/audio_qc_results.json`, and the speech-only audio for each file lands
+in `data/output/speech/` (set `SPEECH_OUTPUT_DIR` to `None` in `main.py` to skip
+saving the audio).
 
 ### Formats and sample rates
 
@@ -93,7 +95,8 @@ start from that same minute and differ only on whether the quiet stays:
     more** is a clear end of speech and starts the next one), and each utterance is
     scored on its own.
   - **Whole file:** every run is joined back together into one speech-only signal
-    and scored for the combined AVD.
+    and scored for the combined AVD. This joined signal is also saved to disk as a
+    WAV (see **The output** below).
 - **Quality path (WADA-SNR, PESQ), quiet kept.** These read the minute as is,
   because WADA measures the background noise between words and needs the silence.
 
@@ -117,8 +120,9 @@ clip takes a couple of seconds.
 
 ## The output
 
-`data/output/audio_qc_results.json` maps each file name to its stats. For a file with two
-utterances:
+The tool writes two things: the JSON of stats, and one speech-only WAV per input
+file. `data/output/audio_qc_results.json` maps each file name to its stats. For a
+file with two utterances:
 
 ```json
 {
@@ -137,7 +141,8 @@ utterances:
       "whole_file": { "arousal": 0.3962, "valence": 0.581, "dominance": 0.4764 }
     },
     "wada_snr_db": 26.88,
-    "audio_quality_pesq": 1.44
+    "audio_quality_pesq": 1.44,
+    "speech_wav": "data/output/speech/my_clip.wav"
   }
 }
 ```
@@ -164,6 +169,11 @@ Notes:
   or silent.
 - `audio_quality_pesq` is clamped to `[1.0, 4.5]`. `null` means the clip was too
   short to score (under a quarter second).
+- `speech_wav` is the path to the saved speech-only audio: the minute's speech runs
+  joined into one 16 kHz mono WAV, the same signal the whole-file AVD scores, with
+  the quiet between words removed. The file mirrors the input's name under
+  `data/output/speech/`, so a nested input keeps its own path. It is `null` when the
+  minute had no speech, or when `SPEECH_OUTPUT_DIR` is `None` (no audio is saved).
 - A file that fails gets `{"error": "..."}` in place of its stats, and the run goes
   on. Results are written after each file, so a long run is never lost if it stops.
 
